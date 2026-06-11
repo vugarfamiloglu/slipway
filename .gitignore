@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# next build output
+.next/
+out/
+
+# local data: SQLite db, vault key, watcher state
+data/
+
+# env files
+.env
+.env.local
+.env*.local
+
+# logs & OS noise
+*.log
+.DS_Store
+Thumbs.db
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
