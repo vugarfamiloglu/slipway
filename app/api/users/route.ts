@@ -13,7 +13,7 @@ export async function GET(): Promise<Response> {
     await requireRole(["admin"]);
     const users = getDb()
       .prepare(
-        `SELECT id, username, display_name, role, editor, created_at
+        `SELECT id, username, display_name, role, editor, email, created_at
          FROM users WHERE deleted_at IS NULL ORDER BY created_at ASC`
       )
       .all();
@@ -33,6 +33,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     const role = oneOf(body.role, "Role", ROLES);
     const passcode = reqString(body.passcode, "Passcode", 200);
     const editor = optString(body.editor, "", 100);
+    const email = optString(body.email, "", 200);
 
     const db = getDb();
     const exists = db
@@ -43,9 +44,19 @@ export async function POST(req: NextRequest): Promise<Response> {
     const at = nowIso();
     const id = uid();
     db.prepare(
-      `INSERT INTO users (id, username, display_name, role, passcode_hash, editor, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, username, displayName, role, bcrypt.hashSync(passcode, 10), editor, at, at);
+      `INSERT INTO users (id, username, display_name, role, passcode_hash, editor, email, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      username,
+      displayName,
+      role,
+      bcrypt.hashSync(passcode, 10),
+      editor,
+      email,
+      at,
+      at
+    );
     return ok({ id }, 201);
   });
 }

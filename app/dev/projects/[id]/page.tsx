@@ -16,6 +16,7 @@ import type {
   FileEventRow,
   NoteRow,
   ProjectSummary,
+  RepoInfo,
   TargetRow,
 } from "@/lib/types";
 
@@ -36,10 +37,13 @@ export default function DevProjectWorkbench() {
   const [deleteTarget, setDeleteTarget] = useState<TargetRow | null>(null);
   const [liveDeployId, setLiveDeployId] = useState<string | null>(null);
 
+  const [repo, setRepo] = useState<RepoInfo | null>(null);
+
   const loadStatic = useCallback(() => {
     api<ProjectSummary>(`/api/projects/${id}`).then(setProject).catch(() => undefined);
     api<TargetRow[]>(`/api/targets?projectId=${id}`).then(setTargets).catch(() => undefined);
     api<NoteRow[]>(`/api/projects/${id}/notes`).then(setNotes).catch(() => undefined);
+    api<RepoInfo>(`/api/projects/${id}/repo`).then(setRepo).catch(() => undefined);
   }, [id]);
 
   const loadActivity = useCallback(() => {
@@ -162,17 +166,68 @@ export default function DevProjectWorkbench() {
               ))}
             </ul>
             {targets.some((t) => t.kind === "git") && (
-              <label className="field-check auto-commit">
-                <input
-                  type="checkbox"
-                  checked={project?.auto_commit === 1}
-                  onChange={toggleAutoCommit}
-                />
-                <span>
-                  Auto-commit &amp; push while on watch
-                  <small>debounced 45s after the last file change</small>
-                </span>
-              </label>
+              <div className="auto-commit">
+                <label className="field-check">
+                  <input
+                    type="checkbox"
+                    checked={project?.auto_commit === 1}
+                    onChange={toggleAutoCommit}
+                  />
+                  <span>
+                    Auto-commit &amp; push while on watch
+                    <small>fires after a quiet period following the last change</small>
+                  </span>
+                </label>
+                {project?.auto_commit === 1 && (
+                  <select
+                    className="input auto-commit-interval"
+                    value={project.auto_commit_interval ?? 45}
+                    onChange={async (e) => {
+                      const updated = await api<ProjectSummary>(`/api/projects/${id}`, {
+                        method: "PATCH",
+                        body: JSON.stringify({ autoCommitInterval: Number(e.target.value) }),
+                      });
+                      setProject(updated);
+                    }}
+                  >
+                    <option value={30}>30s quiet</option>
+                    <option value={45}>45s quiet</option>
+                    <option value={120}>2m quiet</option>
+                    <option value={300}>5m quiet</option>
+                  </select>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2 className="panel-title">Repository</h2>
+            {!repo?.isRepo ? (
+              <p className="empty-state">
+                No git repository in the project folder yet — the first git launch runs git init.
+              </p>
+            ) : (
+              <>
+                <p className="repo-line">
+                  <span className="kind-chip">⎇ {repo.branch}</span>
+                  {repo.dirtyCount > 0 ? (
+                    <span className="badge badge-review">{repo.dirtyCount} uncommitted</span>
+                  ) : (
+                    <span className="badge badge-success">clean</span>
+                  )}
+                  {repo.remote && <code className="repo-remote">{repo.remote}</code>}
+                </p>
+                <ul className="commit-list">
+                  {repo.commits.map((commit) => (
+                    <li key={commit.hash}>
+                      <code>{commit.hash}</code> {commit.subject}
+                      <small>
+                        {commit.author} · {commit.when}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </section>
 
@@ -251,7 +306,11 @@ export default function DevProjectWorkbench() {
         onConfirm={removeTarget}
         onCancel={() => setDeleteTarget(null)}
       />
-      <DeployLogModal deploymentId={liveDeployId} onClose={() => setLiveDeployId(null)} />
+      <DeployLogModal
+        deploymentId={liveDeployId}
+        onClose={() => setLiveDeployId(null)}
+        onRollback={(newId) => setLiveDeployId(newId)}
+      />
     </AppShell>
   );
 }

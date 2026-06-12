@@ -3,9 +3,13 @@
 
 import { getDb, nowIso, uid } from "../db";
 import { decryptJson } from "../vault";
+import { serverAuth } from "../ssh-utils";
+import { notify, notifyAdmins } from "../notify";
 import { deployGit, type GitConfig } from "./git";
 import { deployFtp, type FtpConfig } from "./ftp";
-import { deploySsh, type SshConfig } from "./ssh";
+import { deploySsh, rollbackRemote, type SshConfig } from "./ssh";
+
+export const ROLLBACK_MESSAGE = "[rollback] restore previous snapshot";
 
 interface TargetRecord {
   id: string;
@@ -13,6 +17,14 @@ interface TargetRecord {
   kind: "git" | "ftp" | "ssh";
   name: string;
   config_enc: string;
+  server_id: string | null;
+}
+
+function resolveSshConfig(target: TargetRecord): SshConfig {
+  const config = decryptJson<SshConfig>(target.config_enc);
+  if (!target.server_id) return config;
+  const auth = serverAuth(target.server_id);
+  return { ...config, ...auth };
 }
 
 interface ProjectRecord {
@@ -99,15 +111,38 @@ async function runDeployment(deploymentId: string): Promise<void> {
     } else if (target.kind === "ftp") {
       const config = decryptJson<FtpConfig>(target.config_enc);
       await deployFtp(project.repo_path, config, log);
+    } else if (dep.message === ROLLBACK_MESSAGE) {
+      await rollbackRemote(resolveSshConfig(target), log);
     } else {
-      const config = decryptJson<SshConfig>(target.config_enc);
-      await deploySsh(project.repo_path, config, log);
+      await deploySsh(project.repo_path, resolveSshConfig(target), log);
     }
 
     log("Deployment finished successfully.");
     setStatus(deploymentId, "success", true);
+    afterFinish(deploymentId, true);
   } catch (e) {
     log(`ERROR: ${e instanceof Error ? e.message : String(e)}`);
     setStatus(deploymentId, "failed", true);
+    afterFinish(deploymentId, false);
   }
+}
+
+function afterFinish(deploymentId: string, success: boolean): void {
+  const dep = getDb()
+    .prepare(
+      `SELECT d.user_id, p.name AS project, t.name AS target
+       FROM deployments d
+       JOIN projects p ON p.id = d.project_id
+       JOIN deploy_targets t ON t.id = d.target_id
+       WHERE d.id = ?`
+    )
+    .get(deploymentId) as
+    | { user_id: string | null; project: string; target: string }
+    | undefined;
+  if (!dep) return;
+  const title = success
+    ? `Launch succeeded: ${dep.project} → ${dep.target}`
+    : `Launch FAILED: ${dep.project} → ${dep.target}`;
+  if (dep.user_id) notify(dep.user_id, "deploy", title);
+  if (!success) notifyAdmins("alert", title, "Open the deployment log for details");
 }

@@ -26,6 +26,11 @@ export default function DevHome() {
         crumb: "DECK",
         title: "My Watch",
         subtitle: "start a session, then code in any editor",
+        action: (
+          <a className="btn" href="/api/reports?type=my-sessions&days=30&format=csv">
+            ⤓ My sessions (CSV)
+          </a>
+        ),
       }}
     >
       <SessionControl onChanged={load} />

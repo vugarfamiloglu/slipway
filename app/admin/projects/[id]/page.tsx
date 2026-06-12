@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { Modal } from "@/components/Modal";
 import { PromptModal } from "@/components/PromptModal";
 import { ProgressBar } from "@/components/StatusBadge";
 import { toast } from "@/components/Toaster";
@@ -20,6 +21,25 @@ export default function AdminProjectDetail() {
   const [addDev, setAddDev] = useState("");
   const [milestoneOpen, setMilestoneOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [aiText, setAiText] = useState("");
+  const [aiTitle, setAiTitle] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+
+  const runAi = async (action: "project-summary" | "investor-report") => {
+    setAiBusy(true);
+    setAiTitle(action === "project-summary" ? "AI project summary" : "AI investor report");
+    try {
+      const result = await api<{ text: string }>("/api/ai", {
+        method: "POST",
+        body: JSON.stringify({ action, projectId: id }),
+      });
+      setAiText(result.text);
+    } catch (e) {
+      toast("error", e instanceof Error ? e.message : "AI request failed");
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const load = useCallback(() => {
     api<ProjectSummary>(`/api/projects/${id}`).then(setProject).catch(() => undefined);
@@ -110,9 +130,17 @@ export default function AdminProjectDetail() {
         title: project.name,
         subtitle: `${project.computedProgress}% complete`,
         action: (
-          <button className="btn btn-danger" onClick={() => setDeleteOpen(true)}>
-            Archive
-          </button>
+          <>
+            <button className="btn" disabled={aiBusy} onClick={() => runAi("project-summary")}>
+              ✦ Summary
+            </button>
+            <button className="btn" disabled={aiBusy} onClick={() => runAi("investor-report")}>
+              ✦ Investor report
+            </button>
+            <button className="btn btn-danger" onClick={() => setDeleteOpen(true)}>
+              Archive
+            </button>
+          </>
         ),
       }}
     >
@@ -280,6 +308,9 @@ export default function AdminProjectDetail() {
         onSubmit={addMilestone}
         onCancel={() => setMilestoneOpen(false)}
       />
+      <Modal open={aiText !== ""} title={aiTitle} onClose={() => setAiText("")} wide>
+        <div className="ai-panel">{aiText}</div>
+      </Modal>
       <ConfirmModal
         open={deleteOpen}
         title="Archive project"

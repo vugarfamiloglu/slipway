@@ -11,6 +11,7 @@ export interface SessionPayload {
   uid: string;
   role: Role;
   name: string;
+  sid?: string;
   exp: number;
 }
 

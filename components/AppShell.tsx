@@ -24,10 +24,22 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/admin", glyph: "◈", label: "Overview" },
     { href: "/admin/projects", glyph: "▣", label: "Projects" },
     { href: "/admin/tasks", glyph: "☰", label: "Task Board" },
+    { href: "/admin/teams", glyph: "⌗", label: "Teams" },
     { href: "/admin/users", glyph: "◉", label: "Crew" },
+    { href: "/admin/servers", glyph: "⌁", label: "Servers" },
+    { href: "/admin/analytics", glyph: "∿", label: "Analytics" },
+    { href: "/admin/reports", glyph: "≡", label: "Reports" },
+    { href: "/admin/audit", glyph: "¶", label: "Audit Log" },
+    { href: "/admin/settings", glyph: "⚙", label: "Settings" },
   ],
-  developer: [{ href: "/dev", glyph: "◈", label: "My Watch" }],
-  investor: [{ href: "/investor", glyph: "◈", label: "Portfolio" }],
+  developer: [
+    { href: "/dev", glyph: "◈", label: "My Watch" },
+    { href: "/devices", glyph: "▤", label: "Devices" },
+  ],
+  investor: [
+    { href: "/investor", glyph: "◈", label: "Portfolio" },
+    { href: "/devices", glyph: "▤", label: "Devices" },
+  ],
 };
 
 export function AppShell({ children, header }: Props) {

@@ -16,7 +16,7 @@ interface WatchContext {
   userId: string;
 }
 
-const AUTO_COMMIT_DEBOUNCE_MS = 45_000;
+const DEFAULT_AUTO_COMMIT_SECONDS = 45;
 
 const globals = globalThis as unknown as {
   __slipwayWatchers?: Map<string, WatchContext>;
@@ -81,15 +81,18 @@ function recordEvent(
 function scheduleAutoCommit(projectId: string, userId: string): void {
   const db = getDb();
   const project = db
-    .prepare("SELECT auto_commit FROM projects WHERE id = ?")
-    .get(projectId) as { auto_commit: number } | undefined;
+    .prepare("SELECT auto_commit, auto_commit_interval FROM projects WHERE id = ?")
+    .get(projectId) as
+    | { auto_commit: number; auto_commit_interval: number }
+    | undefined;
   if (!project?.auto_commit) return;
 
+  const seconds = project.auto_commit_interval || DEFAULT_AUTO_COMMIT_SECONDS;
   const existing = autoTimers.get(projectId);
   if (existing) clearTimeout(existing);
   autoTimers.set(
     projectId,
-    setTimeout(() => fireAutoCommit(projectId, userId), AUTO_COMMIT_DEBOUNCE_MS)
+    setTimeout(() => fireAutoCommit(projectId, userId), seconds * 1000)
   );
 }
 

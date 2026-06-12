@@ -1,0 +1,14 @@
+services:
+  slipway:
+    build: .
+    ports:
+      - "5757:5757"
+    volumes:
+      - ./data:/app/data
+      # Mount the folders you develop in so the watcher and deploys can reach them:
+      # - C:/Users/you/Desktop/My Projects:/projects
+    environment:
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      - SLIPWAY_VAULT_KEY=${SLIPWAY_VAULT_KEY:-}
+      - SLIPWAY_ADMIN_PASSCODE=${SLIPWAY_ADMIN_PASSCODE:-}
+    restart: unless-stopped

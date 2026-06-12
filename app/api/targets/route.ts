@@ -20,20 +20,26 @@ function maskConfig(config: Record<string, unknown>): Record<string, unknown> {
   return masked;
 }
 
-function validateConfig(kind: string, config: Record<string, unknown>): void {
+function validateConfig(
+  kind: string,
+  config: Record<string, unknown>,
+  hasServer: boolean
+): void {
   if (kind === "ftp") {
     reqString(config.host, "FTP host", 300);
     reqString(config.user, "FTP user", 200);
     reqString(config.password, "FTP password", 500);
   }
-  if (kind === "ssh") {
+  if (kind === "ssh" && !hasServer) {
     reqString(config.host, "SSH host", 300);
     reqString(config.username, "SSH username", 200);
     if (!config.password && !config.privateKey) {
-      throw badRequest("SSH target needs a password or a private key");
+      throw badRequest("SSH target needs a password, a key, or a registered server");
     }
   }
 }
+
+const SCHEDULES = new Set(["", "every:30", "every:60", "every:360", "daily:03:00"]);
 
 export async function GET(req: NextRequest): Promise<Response> {
   return handle(async () => {
@@ -44,9 +50,11 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     const rows = getDb()
       .prepare(
-        `SELECT id, project_id, kind, name, config_enc, created_at
-         FROM deploy_targets WHERE project_id = ? AND deleted_at IS NULL
-         ORDER BY created_at ASC`
+        `SELECT t.id, t.project_id, t.kind, t.name, t.config_enc, t.created_at,
+                t.schedule, t.server_id, s.name AS serverName
+         FROM deploy_targets t LEFT JOIN servers s ON s.id = t.server_id
+         WHERE t.project_id = ? AND t.deleted_at IS NULL
+         ORDER BY t.created_at ASC`
       )
       .all(projectId) as {
       id: string;
@@ -55,6 +63,9 @@ export async function GET(req: NextRequest): Promise<Response> {
       name: string;
       config_enc: string;
       created_at: string;
+      schedule: string;
+      server_id: string | null;
+      serverName: string | null;
     }[];
 
     const targets = rows.map((row) => ({
@@ -63,6 +74,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       kind: row.kind,
       name: row.name,
       created_at: row.created_at,
+      schedule: row.schedule,
+      serverName: row.serverName,
       config: maskConfig(decryptJson<Record<string, unknown>>(row.config_enc)),
     }));
     return ok(targets);
@@ -78,20 +91,26 @@ export async function POST(req: NextRequest): Promise<Response> {
 
     const kind = oneOf(body.kind, "Kind", KINDS);
     const name = reqString(body.name, "Target name", 200);
+    const serverId =
+      kind === "ssh" && typeof body.serverId === "string" && body.serverId
+        ? body.serverId
+        : null;
+    const rawSchedule = typeof body.schedule === "string" ? body.schedule : "";
+    const schedule = SCHEDULES.has(rawSchedule) ? rawSchedule : "";
     const config =
       body.config && typeof body.config === "object"
         ? (body.config as Record<string, unknown>)
         : {};
-    validateConfig(kind, config);
+    validateConfig(kind, config, Boolean(serverId));
 
     const at = nowIso();
     const id = uid();
     getDb()
       .prepare(
-        `INSERT INTO deploy_targets (id, project_id, kind, name, config_enc, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO deploy_targets (id, project_id, kind, name, config_enc, server_id, schedule, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(id, projectId, kind, name, encryptJson(config), at, at);
+      .run(id, projectId, kind, name, encryptJson(config), serverId, schedule, at, at);
     return ok({ id }, 201);
   });
 }

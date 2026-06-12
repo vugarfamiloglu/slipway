@@ -4,8 +4,10 @@ import { requireRole } from "@/lib/auth";
 import { getDb, nowIso, uid } from "@/lib/db";
 import { oneOf, optString, reqString } from "@/lib/validate";
 import { badRequest } from "@/lib/errors";
+import { audit } from "@/lib/audit";
+import { notify } from "@/lib/notify";
 
-const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+const PRIORITIES = ["low", "medium", "high", "critical"] as const;
 
 export async function GET(req: NextRequest): Promise<Response> {
   return handle(async () => {
@@ -39,14 +41,17 @@ export async function GET(req: NextRequest): Promise<Response> {
 
 export async function POST(req: NextRequest): Promise<Response> {
   return handle(async () => {
-    await requireRole(["admin"]);
+    const session = await requireRole(["admin"]);
     const body = await req.json().catch(() => ({}));
     const projectId = reqString(body.projectId, "Project", 100);
     const title = reqString(body.title, "Title", 300);
     const details = optString(body.details, "", 5000);
-    const priority = oneOf(body.priority ?? "normal", "Priority", PRIORITIES);
+    const priority = oneOf(body.priority ?? "medium", "Priority", PRIORITIES);
     const assigneeId = optString(body.assigneeId, "", 100) || null;
     const dueDate = optString(body.dueDate, "", 30) || null;
+    const estimated = Number(body.estimatedHours);
+    const estimatedHours =
+      Number.isFinite(estimated) && estimated > 0 ? estimated : null;
 
     const db = getDb();
     const project = db
@@ -57,9 +62,14 @@ export async function POST(req: NextRequest): Promise<Response> {
     const at = nowIso();
     const id = uid();
     db.prepare(
-      `INSERT INTO tasks (id, project_id, assignee_id, title, details, priority, due_date, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, projectId, assigneeId, title, details, priority, dueDate, at, at);
+      `INSERT INTO tasks (id, project_id, assignee_id, title, details, priority,
+        estimated_hours, due_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, projectId, assigneeId, title, details, priority, estimatedHours, dueDate, at, at);
+    if (assigneeId) {
+      notify(assigneeId, "task", `New task assigned: ${title}`, "", "/dev");
+    }
+    audit(session, "task.create", "task", id, title);
     return ok({ id }, 201);
   });
 }

@@ -71,6 +71,17 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
       db.prepare("UPDATE projects SET auto_commit = ?, updated_at = ? WHERE id = ?")
         .run(autoCommit ? 1 : 0, nowIso(), id);
     }
+    if (body.autoCommitInterval !== undefined) {
+      const interval = optInt(body.autoCommitInterval, "Interval", 15, 600, 45);
+      db.prepare(
+        "UPDATE projects SET auto_commit_interval = ?, updated_at = ? WHERE id = ?"
+      ).run(interval, nowIso(), id);
+    }
+    if (session.role === "admin" && body.teamId !== undefined) {
+      const teamId = optString(body.teamId, "", 100) || null;
+      db.prepare("UPDATE projects SET team_id = ?, updated_at = ? WHERE id = ?")
+        .run(teamId, nowIso(), id);
+    }
     return ok(getProjectSummary(id));
   });
 }

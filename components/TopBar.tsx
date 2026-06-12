@@ -6,6 +6,7 @@ import { api } from "@/lib/client";
 import type { BadgeData } from "@/lib/types";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
+import { NotificationsBell } from "./NotificationsBell";
 
 export interface TopBarHeader {
   crumb?: string;
@@ -18,11 +19,18 @@ export interface TopBarHeader {
 const DEFAULTS: [string, TopBarHeader][] = [
   ["/admin/projects", { crumb: "COMMAND", title: "Projects" }],
   ["/admin/tasks", { crumb: "COMMAND", title: "Task Board" }],
+  ["/admin/teams", { crumb: "COMMAND", title: "Teams" }],
   ["/admin/users", { crumb: "COMMAND", title: "Crew" }],
+  ["/admin/servers", { crumb: "COMMAND", title: "Servers" }],
+  ["/admin/analytics", { crumb: "COMMAND", title: "Analytics" }],
+  ["/admin/reports", { crumb: "COMMAND", title: "Reports" }],
+  ["/admin/audit", { crumb: "COMMAND", title: "Audit Log" }],
+  ["/admin/settings", { crumb: "COMMAND", title: "Settings" }],
   ["/admin", { crumb: "COMMAND", title: "Operations Overview" }],
   ["/dev/projects", { crumb: "DECK", title: "Project Workbench" }],
   ["/dev", { crumb: "DECK", title: "My Watch" }],
   ["/investor", { crumb: "PORTFOLIO", title: "Fleet Overview" }],
+  ["/devices", { crumb: "ACCOUNT", title: "Devices" }],
 ];
 
 export function deriveHeader(path: string): TopBarHeader {
@@ -98,6 +106,7 @@ export function TopBar({ header, path }: { header?: TopBarHeader; path: string }
 
       <div className="topbar-right">
         {resolved.action}
+        <NotificationsBell />
         <ThemeToggle />
         <button className="icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

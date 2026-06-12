@@ -1,8 +1,8 @@
 import SftpClient from "ssh2-sftp-client";
-import { Client as SshClient } from "ssh2";
 import fs from "node:fs";
 import path from "node:path";
 import { listProjectFiles, posixDirname, posixJoin } from "../files";
+import { execSsh, type SshAuth } from "../ssh-utils";
 
 export interface SshConfig {
   host: string;
@@ -12,9 +12,22 @@ export interface SshConfig {
   privateKey?: string;
   remoteDir?: string;
   postCommand?: string;
+  method?: "upload" | "git-pull" | "docker";
+  branch?: string;
+  snapshot?: boolean;
 }
 
 type LogFn = (line: string) => void;
+
+function toAuth(config: SshConfig): SshAuth {
+  return {
+    host: config.host,
+    port: config.port ?? 22,
+    username: config.username,
+    password: config.password,
+    privateKey: config.privateKey,
+  };
+}
 
 function connectOptions(config: SshConfig) {
   return {
@@ -27,7 +40,88 @@ function connectOptions(config: SshConfig) {
   };
 }
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+async function runRemote(config: SshConfig, command: string, log: LogFn): Promise<void> {
+  const { code } = await execSsh(toAuth(config), command, log);
+  if (code !== 0) throw new Error(`Remote command exited with code ${code}`);
+}
+
 export async function deploySsh(
+  root: string,
+  config: SshConfig,
+  log: LogFn
+): Promise<void> {
+  const method = config.method ?? "upload";
+  if (method === "git-pull") return deployGitPull(config, log);
+  if (method === "docker") return deployDockerCompose(config, log);
+  return deployUpload(root, config, log);
+}
+
+async function deployGitPull(config: SshConfig, log: LogFn): Promise<void> {
+  const dir = shellQuote(config.remoteDir?.trim() || ".");
+  const branch = config.branch?.trim() || "main";
+  log(`git pull on ${config.host}:${config.remoteDir} (${branch})`);
+  await runRemote(
+    config,
+    `cd ${dir} && git fetch --all --prune && git checkout ${shellQuote(branch)} && git pull`,
+    log
+  );
+  if (config.postCommand?.trim()) {
+    log(`Running post-deploy command: ${config.postCommand}`);
+    await runRemote(config, `cd ${dir} && ${config.postCommand.trim()}`, log);
+  }
+  log("git-pull deploy complete.");
+}
+
+async function deployDockerCompose(config: SshConfig, log: LogFn): Promise<void> {
+  const dir = shellQuote(config.remoteDir?.trim() || ".");
+  log(`docker compose up on ${config.host}:${config.remoteDir}`);
+  await runRemote(config, `cd ${dir} && docker compose up -d --build 2>&1`, log);
+  if (config.postCommand?.trim()) {
+    await runRemote(config, `cd ${dir} && ${config.postCommand.trim()}`, log);
+  }
+  log("docker deploy complete.");
+}
+
+/** Keeps one server-side snapshot the deployment can be rolled back to. */
+export async function snapshotRemote(config: SshConfig, log: LogFn): Promise<void> {
+  const dir = config.remoteDir?.trim();
+  if (!dir) return;
+  const target = shellQuote(dir);
+  const backup = shellQuote(`${dir}.slipway-prev`);
+  log("Snapshotting current remote state for rollback ...");
+  await runRemote(
+    config,
+    `if [ -d ${target} ]; then rm -rf ${backup} && cp -a ${target} ${backup}; fi`,
+    log
+  );
+}
+
+export async function rollbackRemote(config: SshConfig, log: LogFn): Promise<void> {
+  const dir = config.remoteDir?.trim();
+  if (!dir) throw new Error("Target has no remote directory to roll back");
+  const target = shellQuote(dir);
+  const backup = shellQuote(`${dir}.slipway-prev`);
+  const trash = shellQuote(`${dir}.slipway-rolled`);
+  log("Restoring previous snapshot ...");
+  await runRemote(
+    config,
+    `if [ ! -d ${backup} ]; then echo 'No snapshot found' >&2; exit 9; fi; ` +
+      `rm -rf ${trash}; if [ -d ${target} ]; then mv ${target} ${trash}; fi; ` +
+      `mv ${backup} ${target}`,
+    log
+  );
+  if (config.postCommand?.trim()) {
+    log(`Running post-deploy command: ${config.postCommand}`);
+    await runRemote(config, `cd ${target} && ${config.postCommand.trim()}`, log);
+  }
+  log("Rollback complete.");
+}
+
+async function deployUpload(
   root: string,
   config: SshConfig,
   log: LogFn
@@ -35,6 +129,7 @@ export async function deploySsh(
   if (!fs.existsSync(root)) {
     throw new Error(`Project folder does not exist: ${root}`);
   }
+  if (config.snapshot) await snapshotRemote(config, log);
   const sftp = new SftpClient();
   try {
     log(`Connecting to ssh://${config.host}:${config.port ?? 22} ...`);
@@ -68,31 +163,6 @@ export async function deploySsh(
 
   if (config.postCommand?.trim()) {
     log(`Running post-deploy command: ${config.postCommand}`);
-    await execRemote(config, config.postCommand.trim(), log);
+    await runRemote(config, config.postCommand.trim(), log);
   }
-}
-
-function execRemote(config: SshConfig, command: string, log: LogFn): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const conn = new SshClient();
-    conn
-      .on("ready", () => {
-        conn.exec(command, (err, stream) => {
-          if (err) {
-            conn.end();
-            return reject(err);
-          }
-          stream
-            .on("data", (chunk: Buffer) => log(chunk.toString().trimEnd()))
-            .stderr.on("data", (chunk: Buffer) => log(chunk.toString().trimEnd()));
-          stream.on("close", (code: number) => {
-            conn.end();
-            if (code === 0) resolve();
-            else reject(new Error(`Post-deploy command exited with code ${code}`));
-          });
-        });
-      })
-      .on("error", reject)
-      .connect(connectOptions(config));
-  });
 }

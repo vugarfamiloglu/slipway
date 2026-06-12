@@ -19,8 +19,9 @@ export default function AdminTasksPage() {
     title: "",
     details: "",
     assigneeId: "",
-    priority: "normal",
+    priority: "medium",
     dueDate: "",
+    estimatedHours: "",
   });
 
   const load = useCallback(() => {
@@ -80,7 +81,7 @@ export default function AdminTasksPage() {
         </select>
       </div>
 
-      <TaskBoard tasks={tasks} onChanged={load} showAssignee />
+      <TaskBoard tasks={tasks} onChanged={load} showAssignee isAdmin developers={developers} />
 
       <Modal open={createOpen} title="New task" onClose={() => setCreateOpen(false)}>
         <div className="form-grid">
@@ -139,18 +140,29 @@ export default function AdminTasksPage() {
               onChange={(e) => setForm({ ...form, priority: e.target.value })}
             >
               <option value="low">Low</option>
-              <option value="normal">Normal</option>
+              <option value="medium">Medium</option>
               <option value="high">High</option>
-              <option value="urgent">Urgent</option>
+              <option value="critical">Critical</option>
             </select>
           </label>
-          <label className="field span-2">
+          <label className="field">
             <span>Due date</span>
             <input
               className="input"
               type="date"
               value={form.dueDate}
               onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span>Estimated hours</span>
+            <input
+              className="input"
+              type="number"
+              step="0.5"
+              min="0"
+              value={form.estimatedHours}
+              onChange={(e) => setForm({ ...form, estimatedHours: e.target.value })}
             />
           </label>
         </div>

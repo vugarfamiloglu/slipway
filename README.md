@@ -16,9 +16,9 @@ destination from one place.
 
 | Panel | Who | What they see |
 |---|---|---|
-| **Command** (`/admin`) | Admin | Live ops overview: who is on watch, file activity across projects, recent launches, task board, crew management |
-| **Deck** (`/dev`) | Developer | Start/Stop work sessions, assigned tasks, per-project workbench with live file feed, deploy targets, one-click launches, notes |
-| **Portfolio** (`/investor`) | Investor | Their projects with computed progress, milestones, crew, last launch time |
+| **Command** (`/admin`) | Admin | Live ops overview, task board (7 statuses, comments, history, attachments), teams, crew, server registry with CPU/RAM/disk monitoring, Docker controls, analytics, CSV reports, audit log, AI settings |
+| **Deck** (`/dev`) | Developer | Start/Pause/Resume/Stop work sessions, assigned tasks, per-project workbench with live file feed, repository panel, deploy targets, one-click launches, rollback, notes |
+| **Portfolio** (`/investor`) | Investor | Their projects with computed progress, milestones, crew, last launch time, downloadable progress report |
 
 ## How the editor "connection" works
 
@@ -38,9 +38,34 @@ Each project can have any number of launch pads:
 - **SSH / SFTP** — recursive upload to a VPS/VDS (Contabo, Hetzner ...) with an
   optional post-deploy command (e.g. `npm install && pm2 restart app`).
 
-Deployments run in the background with a **live log** you can watch in the UI.
-With **auto-commit** armed, file changes during a session are debounced (45s)
-and pushed automatically.
+SSH targets support three modes — **SFTP upload** (with optional server-side
+rollback snapshots), **git pull on the server**, and **docker compose up** —
+plus build presets (Node/Laravel/Go/Rust/Python) and **scheduled deploys**
+(every 30m/1h/6h or daily). Targets can reuse credentials from the **server
+registry** instead of storing their own.
+
+Deployments run in the background with a **live log**, a one-click **rollback**
+for snapshotted SSH uploads, and an AI **"explain failure"** button. With
+**auto-commit** armed, file changes during a session are debounced
+(configurable 30s–5m) and pushed automatically.
+
+## Operations & insight
+
+- **Notifications** — in-app bell for task assignments, completions, launch
+  results, and server-offline alerts; optional SMTP email mirror.
+- **Monitoring** — registered servers are probed over SSH every 5 minutes:
+  CPU, RAM, disk, uptime, online/offline transitions.
+- **Docker** — list/start/stop/restart containers and tail logs on any
+  registered server.
+- **Analytics** — deploy success rate, launches per project, active hours per
+  developer, average task completion time.
+- **Reports** — productivity, project progress, deployment stats, personal
+  session logs, investor progress; all exportable as CSV.
+- **Audit log** — logins, user/task/project changes, deploys, settings.
+- **AI assistant** (optional) — project summaries, investor reports, failure
+  analysis, and activity digests via OpenAI, Anthropic, or Gemini; keys live
+  in the encrypted vault.
+- **Devices** — every sign-in is tracked; sessions can be revoked per device.
 
 ## Security model
 
@@ -61,6 +86,13 @@ and pushed automatically.
 ```bash
 npm install
 npm run dev        # http://localhost:5757
+npm test           # unit tests (vitest)
+```
+
+Or self-host with Docker:
+
+```bash
+docker compose up -d
 ```
 
 Seeded accounts (all with passcode `slipway` — change them in Crew):
@@ -91,8 +123,8 @@ Storage is a single SQLite file under `data/`. No external services required.
 ## Roadmap
 
 - Per-target deploy history diffing (upload only changed files via mtime cache)
-- Webhook/Telegram notifications on launch success/failure
-- Session reports: daily digest per developer
+- Webhook/Telegram notification channels
+- WebSocket push (currently short-interval polling)
 - Optional HTTPS + remote access mode for distributed teams
 
 ## License

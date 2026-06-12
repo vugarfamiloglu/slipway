@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import type { TargetKind } from "@/lib/types";
+import type { ServerRow, TargetKind } from "@/lib/types";
 import { Modal } from "./Modal";
 import { PasswordInput } from "./PasswordInput";
 import { toast } from "./Toaster";
@@ -17,8 +17,25 @@ interface Props {
 const KIND_LABELS: Record<TargetKind, string> = {
   git: "Git — commit & push to a remote (GitHub, GitLab, ...)",
   ftp: "FTP — upload to shared hosting (Hostinger, Buludhost, ...)",
-  ssh: "SSH/SFTP — upload to a VPS/VDS (Contabo, Hetzner, ...)",
+  ssh: "SSH/SFTP — VPS/VDS: upload, git pull, or docker compose",
 };
+
+const BUILD_PRESETS: Record<string, string> = {
+  "": "",
+  node: "npm install && npm run build && pm2 restart app",
+  laravel: "composer install --no-dev && php artisan migrate --force && php artisan optimize",
+  go: "go build -o app . && systemctl restart app",
+  rust: "cargo build --release && systemctl restart app",
+  python: "pip install -r requirements.txt && systemctl restart app",
+};
+
+const SCHEDULES = [
+  { value: "", label: "Manual only" },
+  { value: "every:30", label: "Every 30 minutes" },
+  { value: "every:60", label: "Every hour" },
+  { value: "every:360", label: "Every 6 hours" },
+  { value: "daily:03:00", label: "Daily at 03:00" },
+];
 
 const EMPTY = {
   name: "",
@@ -33,12 +50,24 @@ const EMPTY = {
   remoteDir: "",
   secure: false,
   postCommand: "",
+  method: "upload",
+  serverId: "",
+  schedule: "",
+  snapshot: false,
 };
 
 export function TargetForm({ open, projectId, onClose, onCreated }: Props) {
   const [kind, setKind] = useState<TargetKind>("git");
   const [form, setForm] = useState({ ...EMPTY });
+  const [servers, setServers] = useState<ServerRow[]>([]);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    api<{ servers: ServerRow[] }>("/api/servers")
+      .then((data) => setServers(data.servers))
+      .catch(() => setServers([]));
+  }, [open]);
 
   const set = (field: string, value: string | boolean) =>
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -65,6 +94,9 @@ export function TargetForm({ open, projectId, onClose, onCreated }: Props) {
       privateKey: form.privateKey,
       remoteDir: form.remoteDir,
       postCommand: form.postCommand,
+      method: form.method,
+      branch: form.branch || "main",
+      snapshot: form.snapshot,
     };
   };
 
@@ -81,6 +113,8 @@ export function TargetForm({ open, projectId, onClose, onCreated }: Props) {
           projectId,
           kind,
           name: form.name,
+          serverId: form.serverId,
+          schedule: form.schedule,
           config: buildConfig(),
         }),
       });
@@ -94,6 +128,8 @@ export function TargetForm({ open, projectId, onClose, onCreated }: Props) {
       setBusy(false);
     }
   };
+
+  const usingServer = kind === "ssh" && form.serverId !== "";
 
   return (
     <Modal open={open} title="New deploy target" onClose={onClose} wide>
@@ -145,7 +181,39 @@ export function TargetForm({ open, projectId, onClose, onCreated }: Props) {
           </>
         )}
 
-        {kind !== "git" && (
+        {kind === "ssh" && (
+          <>
+            <label className="field">
+              <span>Server (from registry)</span>
+              <select
+                className="input"
+                value={form.serverId}
+                onChange={(e) => set("serverId", e.target.value)}
+              >
+                <option value="">— enter manually —</option>
+                {servers.map((server) => (
+                  <option key={server.id} value={server.id}>
+                    {server.name} ({server.host})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Mode</span>
+              <select
+                className="input"
+                value={form.method}
+                onChange={(e) => set("method", e.target.value)}
+              >
+                <option value="upload">Upload files (SFTP)</option>
+                <option value="git-pull">git pull on server</option>
+                <option value="docker">docker compose up</option>
+              </select>
+            </label>
+          </>
+        )}
+
+        {kind !== "git" && !usingServer && (
           <>
             <label className="field">
               <span>Host</span>
@@ -175,23 +243,26 @@ export function TargetForm({ open, projectId, onClose, onCreated }: Props) {
               />
             </label>
             <label className="field">
-              <span>Password{kind === "ssh" ? " (or use a key below)" : ""}</span>
+              <span>Password{kind === "ssh" ? " (or key below)" : ""}</span>
               <PasswordInput
                 value={form.password}
                 autoComplete="new-password"
                 onChange={(v) => set("password", v)}
               />
             </label>
-            <label className="field span-2">
-              <span>Remote directory</span>
-              <input
-                className="input"
-                value={form.remoteDir}
-                placeholder={kind === "ftp" ? "public_html" : "/var/www/app"}
-                onChange={(e) => set("remoteDir", e.target.value)}
-              />
-            </label>
           </>
+        )}
+
+        {kind !== "git" && (
+          <label className="field span-2">
+            <span>Remote directory</span>
+            <input
+              className="input input-mono"
+              value={form.remoteDir}
+              placeholder={kind === "ftp" ? "public_html" : "/var/www/app"}
+              onChange={(e) => set("remoteDir", e.target.value)}
+            />
+          </label>
         )}
 
         {kind === "ftp" && (
@@ -207,27 +278,86 @@ export function TargetForm({ open, projectId, onClose, onCreated }: Props) {
 
         {kind === "ssh" && (
           <>
-            <label className="field span-2">
-              <span>Private key (optional, OpenSSH format)</span>
-              <textarea
-                className="input input-mono"
-                rows={3}
-                value={form.privateKey}
-                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                onChange={(e) => set("privateKey", e.target.value)}
-              />
-            </label>
-            <label className="field span-2">
-              <span>Post-deploy command (optional)</span>
-              <input
-                className="input input-mono"
-                value={form.postCommand}
-                placeholder="cd /var/www/app && npm install && pm2 restart app"
-                onChange={(e) => set("postCommand", e.target.value)}
-              />
-            </label>
+            {form.method === "git-pull" && (
+              <label className="field">
+                <span>Branch</span>
+                <input
+                  className="input"
+                  value={form.branch}
+                  onChange={(e) => set("branch", e.target.value)}
+                />
+              </label>
+            )}
+            {!usingServer && (
+              <label className="field span-2">
+                <span>Private key (optional, OpenSSH format)</span>
+                <textarea
+                  className="input input-mono"
+                  rows={3}
+                  value={form.privateKey}
+                  placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                  onChange={(e) => set("privateKey", e.target.value)}
+                />
+              </label>
+            )}
+            {form.method !== "docker" && (
+              <>
+                <label className="field">
+                  <span>Build preset</span>
+                  <select
+                    className="input"
+                    defaultValue=""
+                    onChange={(e) => set("postCommand", BUILD_PRESETS[e.target.value] ?? "")}
+                  >
+                    <option value="">— none —</option>
+                    <option value="node">Node.js (npm + pm2)</option>
+                    <option value="laravel">PHP Laravel</option>
+                    <option value="go">Go</option>
+                    <option value="rust">Rust</option>
+                    <option value="python">Python</option>
+                  </select>
+                </label>
+                <label className="field span-2">
+                  <span>Post-deploy command</span>
+                  <input
+                    className="input input-mono"
+                    value={form.postCommand}
+                    placeholder="cd /var/www/app && npm install && pm2 restart app"
+                    onChange={(e) => set("postCommand", e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            {form.method === "upload" && (
+              <label className="field-check span-2">
+                <input
+                  type="checkbox"
+                  checked={form.snapshot}
+                  onChange={(e) => set("snapshot", e.target.checked)}
+                />
+                <span>
+                  Keep a rollback snapshot
+                  <small>copies the previous remote state before each upload</small>
+                </span>
+              </label>
+            )}
           </>
         )}
+
+        <label className="field span-2">
+          <span>Schedule</span>
+          <select
+            className="input"
+            value={form.schedule}
+            onChange={(e) => set("schedule", e.target.value)}
+          >
+            {SCHEDULES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="modal-actions">

@@ -3,17 +3,20 @@ const LABELS: Record<string, string> = {
   active: "Active",
   paused: "Paused",
   done: "Done",
+  backlog: "Backlog",
   todo: "To do",
   in_progress: "In progress",
   review: "Review",
+  testing: "Testing",
+  cancelled: "Cancelled",
   pending: "Pending",
   running: "Running",
   success: "Success",
   failed: "Failed",
   low: "Low",
-  normal: "Normal",
+  medium: "Medium",
   high: "High",
-  urgent: "Urgent",
+  critical: "Critical",
 };
 
 export function StatusBadge({ value }: { value: string }) {

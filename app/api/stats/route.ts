@@ -17,7 +17,7 @@ export async function GET(): Promise<Response> {
       .get() as { c: number };
     const openTasks = db
       .prepare(
-        "SELECT COUNT(*) AS c FROM tasks WHERE status != 'done' AND deleted_at IS NULL"
+        "SELECT COUNT(*) AS c FROM tasks WHERE status NOT IN ('done','cancelled') AND deleted_at IS NULL"
       )
       .get() as { c: number };
     const deploysToday = db

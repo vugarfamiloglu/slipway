@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { getDb } from "@/lib/db";
+import { getDb, nowIso, uid } from "@/lib/db";
 import { createSessionToken, COOKIE_NAME, type Role } from "@/lib/session";
 import { handle, fail } from "@/lib/api";
 import { reqString } from "@/lib/validate";
+import { audit } from "@/lib/audit";
 
 const WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 5;
@@ -40,14 +41,31 @@ export async function POST(req: NextRequest): Promise<Response> {
       | undefined;
 
     if (!user || !bcrypt.compareSync(passcode, user.passcode_hash)) {
+      audit(null, "login.fail", "user", username);
       return fail("Invalid username or passcode", 401);
     }
+
+    const sid = uid();
+    const at = nowIso();
+    getDb()
+      .prepare(
+        `INSERT INTO auth_sessions (id, user_id, user_agent, ip, created_at, last_seen)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(sid, user.id, req.headers.get("user-agent") ?? "", ip, at, at);
 
     const token = await createSessionToken({
       uid: user.id,
       role: user.role,
       name: user.display_name,
+      sid,
     });
+    audit(
+      { uid: user.id, role: user.role, name: user.display_name, exp: 0 },
+      "login.success",
+      "user",
+      user.id
+    );
     const res = NextResponse.json({
       ok: true,
       data: { role: user.role, name: user.display_name },

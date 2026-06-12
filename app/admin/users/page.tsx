@@ -21,6 +21,7 @@ export default function AdminUsersPage() {
     role: "developer",
     passcode: "",
     editor: "",
+    email: "",
   });
 
   const load = useCallback(() => {
@@ -34,7 +35,7 @@ export default function AdminUsersPage() {
       await api("/api/users", { method: "POST", body: JSON.stringify(form) });
       toast("success", `Welcome aboard, ${form.displayName}`);
       setCreateOpen(false);
-      setForm({ username: "", displayName: "", role: "developer", passcode: "", editor: "" });
+      setForm({ username: "", displayName: "", role: "developer", passcode: "", editor: "", email: "" });
       load();
     } catch (e) {
       toast("error", e instanceof Error ? e.message : "Could not create user");
@@ -164,7 +165,16 @@ export default function AdminUsersPage() {
               onChange={(e) => setForm({ ...form, editor: e.target.value })}
             />
           </label>
-          <label className="field span-2">
+          <label className="field">
+            <span>Email (for notifications)</span>
+            <input
+              className="input"
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+          </label>
+          <label className="field">
             <span>Passcode</span>
             <PasswordInput
               value={form.passcode}

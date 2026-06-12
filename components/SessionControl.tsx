@@ -65,6 +65,18 @@ export function SessionControl({ onChanged }: Props) {
     }
   };
 
+  const pauseResume = async () => {
+    if (!current) return;
+    const endpoint = current.paused_at ? "/api/sessions/resume" : "/api/sessions/pause";
+    try {
+      await api(endpoint, { method: "POST" });
+      toast("info", current.paused_at ? "Back on watch" : "Watch paused");
+      load();
+    } catch (e) {
+      toast("error", e instanceof Error ? e.message : "Could not update session");
+    }
+  };
+
   const stop = async (summary: string) => {
     setStopOpen(false);
     setBusy(true);
@@ -89,17 +101,23 @@ export function SessionControl({ onChanged }: Props) {
       {current ? (
         <>
           <div className="session-live-row">
-            <span className="live-dot" />
+            <span className={`live-dot${current.paused_at ? " is-paused" : ""}`} />
             <span className="session-project">{current.projectName}</span>
             <span className="session-timer">{elapsed}</span>
+            {current.paused_at && <span className="badge badge-paused">Paused</span>}
           </div>
-          <button
-            className="btn btn-danger"
-            disabled={busy}
-            onClick={() => setStopOpen(true)}
-          >
-            ■ Stop watch
-          </button>
+          <div className="session-actions">
+            <button className="btn" disabled={busy} onClick={pauseResume}>
+              {current.paused_at ? "▶ Resume" : "❚❚ Pause"}
+            </button>
+            <button
+              className="btn btn-danger"
+              disabled={busy}
+              onClick={() => setStopOpen(true)}
+            >
+              ■ Stop watch
+            </button>
+          </div>
         </>
       ) : (
         <>

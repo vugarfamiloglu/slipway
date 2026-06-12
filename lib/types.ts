@@ -2,10 +2,18 @@
 
 export type Role = "admin" | "developer" | "investor";
 export type ProjectStatus = "planning" | "active" | "paused" | "done";
-export type TaskStatus = "todo" | "in_progress" | "review" | "done";
-export type TaskPriority = "low" | "normal" | "high" | "urgent";
+export type TaskStatus =
+  | "backlog"
+  | "todo"
+  | "in_progress"
+  | "review"
+  | "testing"
+  | "done"
+  | "cancelled";
+export type TaskPriority = "low" | "medium" | "high" | "critical";
 export type TargetKind = "git" | "ftp" | "ssh";
 export type DeployStatus = "pending" | "running" | "success" | "failed";
+export type ServerKind = "shared" | "vps" | "vds" | "dedicated";
 
 export interface UserRow {
   id: string;
@@ -13,6 +21,7 @@ export interface UserRow {
   display_name: string;
   role: Role;
   editor: string;
+  email: string;
   created_at: string;
 }
 
@@ -24,7 +33,9 @@ export interface ProjectRow {
   progress: number;
   repo_path: string;
   investor_id: string | null;
+  team_id: string | null;
   auto_commit: number;
+  auto_commit_interval: number;
   created_at: string;
   updated_at: string;
 }
@@ -46,11 +57,47 @@ export interface TaskRow {
   details: string;
   status: TaskStatus;
   priority: TaskPriority;
+  estimated_hours: number | null;
+  actual_hours: number | null;
   due_date: string | null;
   created_at: string;
   updated_at: string;
   projectName?: string;
   assigneeName?: string | null;
+}
+
+export interface TaskCommentRow {
+  id: string;
+  task_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+  userName?: string;
+}
+
+export interface TaskHistoryRow {
+  id: string;
+  task_id: string;
+  field: string;
+  old_value: string;
+  new_value: string;
+  at: string;
+  userName?: string | null;
+}
+
+export interface TaskAttachmentRow {
+  id: string;
+  task_id: string;
+  filename: string;
+  size: number;
+  created_at: string;
+  userName?: string | null;
+}
+
+export interface TaskDetail extends TaskRow {
+  comments: TaskCommentRow[];
+  history: TaskHistoryRow[];
+  attachments: TaskAttachmentRow[];
 }
 
 export interface WorkSessionRow {
@@ -60,8 +107,95 @@ export interface WorkSessionRow {
   started_at: string;
   ended_at: string | null;
   summary: string;
+  paused_at: string | null;
+  paused_ms: number;
   projectName?: string;
   userName?: string;
+}
+
+export interface TeamRow {
+  id: string;
+  name: string;
+  description: string;
+  created_at: string;
+  members: { id: string; display_name: string }[];
+}
+
+export interface ServerRow {
+  id: string;
+  name: string;
+  kind: ServerKind;
+  host: string;
+  port: number;
+  group_id: string | null;
+  groupName?: string | null;
+  monitor: number;
+  online: number;
+  created_at: string;
+  lastMetric?: ServerMetricRow | null;
+}
+
+export interface ServerMetricRow {
+  id: string;
+  server_id: string;
+  cpu: number | null;
+  ram: number | null;
+  disk: number | null;
+  uptime: string;
+  online: number;
+  at: string;
+}
+
+export interface DockerContainer {
+  name: string;
+  status: string;
+  image: string;
+}
+
+export interface NotificationRow {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string;
+  read: number;
+  created_at: string;
+}
+
+export interface AuditRow {
+  id: string;
+  user_name: string;
+  action: string;
+  entity: string;
+  entity_id: string;
+  details: string;
+  at: string;
+}
+
+export interface DeviceRow {
+  id: string;
+  user_agent: string;
+  ip: string;
+  created_at: string;
+  last_seen: string;
+  current?: boolean;
+}
+
+export interface RepoInfo {
+  isRepo: boolean;
+  branch: string;
+  dirtyCount: number;
+  remote: string;
+  commits: { hash: string; subject: string; author: string; when: string }[];
+}
+
+export interface AnalyticsData {
+  deploysPerProject: { name: string; total: number; success: number }[];
+  successRate: number;
+  avgTaskCompletionDays: number | null;
+  hoursPerDev: { name: string; totalH: number; activeH: number }[];
+  projectCompletionRate: number;
+  tasksByStatus: { status: string; count: number }[];
 }
 
 export interface FileEventRow {

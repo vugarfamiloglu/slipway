@@ -33,6 +33,11 @@ export default function InvestorPortfolio() {
         crumb: "PORTFOLIO",
         title: "Fleet Overview",
         subtitle: `${projects.length} project${projects.length === 1 ? "" : "s"} under sail`,
+        action: (
+          <a className="btn" href="/api/reports?type=investor-progress&format=csv">
+            ⤓ Progress report (CSV)
+          </a>
+        ),
       }}
     >
       {projects.length === 0 ? (

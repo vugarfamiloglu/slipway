@@ -52,7 +52,7 @@ function summarize(project: ProjectRow): ProjectSummary {
     .prepare(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done
-       FROM tasks WHERE project_id = ? AND deleted_at IS NULL`
+       FROM tasks WHERE project_id = ? AND status != 'cancelled' AND deleted_at IS NULL`
     )
     .get(project.id) as { total: number; done: number | null };
   const milestones = db
